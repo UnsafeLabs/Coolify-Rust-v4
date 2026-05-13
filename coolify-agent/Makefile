@@ -14,7 +14,7 @@ PROTOCOL_SRCS := \
 	src/protocol/message.c \
 	src/protocol/stream.c
 
-.PHONY: all agent fixtures test fuzz-smoke clean
+.PHONY: all agent fixtures fuzz-corpus test fuzz-smoke clean
 
 all: test
 
@@ -32,6 +32,9 @@ endif
 fixtures:
 	$(PYTHON) tools/generate_hex_fixtures.py
 
+fuzz-corpus: fixtures
+	$(PYTHON) tools/generate_fuzz_corpus.py
+
 $(BUILD_DIR)/test_crc32c: tests/test_crc32c.c src/protocol/crc32c.c | $(BUILD_DIR)
 	$(CC) $(CFLAGS) $(INCLUDES) tests/test_crc32c.c src/protocol/crc32c.c -o $@
 
@@ -48,10 +51,10 @@ test: fixtures $(BUILD_DIR)/test_crc32c $(BUILD_DIR)/test_frame $(BUILD_DIR)/tes
 	$(PYTHON) tools/cwp_dump.py tests/hex_fixtures/handshake_init.hex
 	$(PYTHON) tools/cwp_dump.py tests/hex_fixtures/error_frame.hex
 
-fuzz-smoke: fixtures
+fuzz-smoke: fuzz-corpus $(BUILD_DIR)
 	@if printf '%s\n' 'int LLVMFuzzerTestOneInput(const unsigned char *d, unsigned long s){(void)d;(void)s;return 0;}' | $(CC) -x c - -fsanitize=fuzzer -o $(BUILD_DIR)/fuzzer-check >/dev/null 2>&1; then \
 		$(CC) $(CFLAGS) $(INCLUDES) -fsanitize=fuzzer,address tests/fuzz/fuzz_frame_parser.c $(PROTOCOL_SRCS) -o $(BUILD_DIR)/fuzz_frame_parser; \
-		$(BUILD_DIR)/fuzz_frame_parser -runs=100 tests/hex_fixtures; \
+		$(BUILD_DIR)/fuzz_frame_parser -runs=100 tests/fuzz/corpus; \
 	else \
 		echo "libFuzzer runtime unavailable for $(CC); skipping fuzz smoke"; \
 	fi
