@@ -1,0 +1,21 @@
+name: backup-asm
+
+on:
+  push:
+    paths:
+      - 'coolify-backup-asm/**'
+      - '.github/workflows/backup-asm.yml'
+  pull_request:
+    paths:
+      - 'coolify-backup-asm/**'
+      - '.github/workflows/backup-asm.yml'
+
+jobs:
+  build-test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install NASM
+        run: sudo apt-get update && sudo apt-get install -y nasm
+      - name: Build and test backup ASM
+        run: make -C coolify-backup-asm clean test
