@@ -35,4 +35,4 @@ jobs:
 
       - name: Fuzz frame parser
         if: matrix.cc == 'clang'
-        run: timeout 10m make -C coolify-agent CC=clang fuzz-smoke
+        run: make -C coolify-agent CC=clang FUZZ_ARGS=-max_total_time=600 fuzz-smoke

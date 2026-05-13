@@ -5,6 +5,7 @@ CFLAGS ?= -std=c99 -Wall -Wextra -Werror -O2
 FREESTANDING_CFLAGS ?= -std=c99 -Wall -Wextra -Werror -Os -ffreestanding -fno-builtin
 INCLUDES := -Iinclude -Isrc
 BUILD_DIR := build
+FUZZ_ARGS ?= -runs=100
 
 PROTOCOL_SRCS := \
 	src/string.c \
@@ -48,13 +49,12 @@ test: fixtures $(BUILD_DIR)/test_crc32c $(BUILD_DIR)/test_frame $(BUILD_DIR)/tes
 	$(BUILD_DIR)/test_crc32c
 	$(BUILD_DIR)/test_frame
 	$(BUILD_DIR)/test_protocol
-	$(PYTHON) tools/cwp_dump.py tests/hex_fixtures/handshake_init.hex
-	$(PYTHON) tools/cwp_dump.py tests/hex_fixtures/error_frame.hex
+	for fixture in tests/hex_fixtures/*.hex; do $(PYTHON) tools/cwp_dump.py "$$fixture" >/dev/null; done
 
 fuzz-smoke: fuzz-corpus $(BUILD_DIR)
 	@if printf '%s\n' 'int LLVMFuzzerTestOneInput(const unsigned char *d, unsigned long s){(void)d;(void)s;return 0;}' | $(CC) -x c - -fsanitize=fuzzer -o $(BUILD_DIR)/fuzzer-check >/dev/null 2>&1; then \
 		$(CC) $(CFLAGS) $(INCLUDES) -fsanitize=fuzzer,address tests/fuzz/fuzz_frame_parser.c $(PROTOCOL_SRCS) -o $(BUILD_DIR)/fuzz_frame_parser; \
-		$(BUILD_DIR)/fuzz_frame_parser -runs=100 tests/fuzz/corpus; \
+		$(BUILD_DIR)/fuzz_frame_parser $(FUZZ_ARGS) tests/fuzz/corpus; \
 	else \
 		echo "libFuzzer runtime unavailable for $(CC); skipping fuzz smoke"; \
 	fi
