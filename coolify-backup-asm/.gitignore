@@ -1,0 +1,3 @@
+/coolify-backup-asm
+/src/*.o
+/tests/objdump-*.txt
