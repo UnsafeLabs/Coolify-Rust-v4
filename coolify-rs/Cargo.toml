@@ -1,0 +1,21 @@
+[workspace]
+resolver = "3"
+members = [
+  "crates/coolify-core",
+  "crates/coolify-docker",
+  "crates/coolify-ssh",
+  "crates/coolify-benchmarks",
+]
+
+[workspace.package]
+edition = "2024"
+rust-version = "1.91"
+license = "Apache-2.0"
+
+[workspace.dependencies]
+coolify-core = { path = "crates/coolify-core" }
+coolify-docker = { path = "crates/coolify-docker" }
+coolify-ssh = { path = "crates/coolify-ssh" }
+serde = { version = "1.0", features = ["derive"] }
+serde_json = "1.0"
+thiserror = "2.0"
