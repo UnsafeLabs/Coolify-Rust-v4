@@ -6,6 +6,7 @@ on:
     paths:
       - .github/workflows/coolify-helper.yml
       - docker/coolify-helper/Dockerfile
+      - docker/coolify-backup-daemon/backup-daemon.s
 
 permissions:
   contents: read

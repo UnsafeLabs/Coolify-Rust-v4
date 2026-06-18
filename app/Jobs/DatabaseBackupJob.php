@@ -390,6 +390,8 @@ class DatabaseBackupJob implements ShouldBeEncrypted, ShouldQueue
                         throw new \Exception('Unsupported database type');
                     }
 
+                    $this->flushBackupToDisk();
+
                     $size = $this->calculate_size();
 
                     // Verify local backup succeeded
@@ -657,6 +659,33 @@ class DatabaseBackupJob implements ShouldBeEncrypted, ShouldQueue
             $this->error_output = $this->error_output."\n".$output;
         } else {
             $this->error_output = $output;
+        }
+    }
+
+    /**
+     * Durably flush the freshly written dump to stable storage before it is
+     * reported as a good backup, using the freestanding coolify-backup-daemon
+     * (docker/coolify-backup-daemon) embedded in the helper image. A dump
+     * redirected to a file only guarantees the bytes reached the page cache;
+     * the daemon's fsync guarantees they reached the disk. This runs only when
+     * the helper image is already present locally (so it never forces a pull)
+     * and never fails the backup — a missing daemon just skips the extra flush.
+     */
+    private function flushBackupToDisk(): void
+    {
+        try {
+            if (blank($this->backup_location)) {
+                return;
+            }
+            $image = escapeshellarg($this->getFullImageName());
+            $location = escapeshellarg($this->backup_location);
+            $command = "docker image inspect $image >/dev/null 2>&1 && docker run --rm -v $location:$location $image /usr/local/bin/coolify-backup-daemon --fsync $location || true";
+            instant_remote_process([$command], $this->server, false, false, $this->timeout, disableMultiplexing: true);
+        } catch (Throwable $e) {
+            Log::channel('scheduled-errors')->warning('coolify-backup-daemon durability flush skipped', [
+                'backup_id' => $this->backup->uuid,
+                'error' => $e->getMessage(),
+            ]);
         }
     }
 

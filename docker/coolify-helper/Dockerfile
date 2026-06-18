@@ -49,6 +49,20 @@ RUN if [[ ${TARGETPLATFORM} == 'linux/arm64' ]]; then \
     chmod +x ~/.docker/cli-plugins/docker-compose /usr/bin/docker /usr/local/bin/pack /root/.docker/cli-plugins/docker-buildx \
     ;fi
 
+# coolify-backup-daemon: freestanding x86_64 backup engine that durably writes
+# and fsyncs database dumps on the managed server. Assembled here (amd64 only,
+# the source is x86_64 Linux assembly); invoked by DatabaseBackupJob via this image.
+COPY docker/coolify-backup-daemon/backup-daemon.s /tmp/backup-daemon.s
+RUN mkdir -p /usr/local/bin && \
+    if [[ ${TARGETPLATFORM} == 'linux/amd64' ]]; then \
+    apk add --no-cache binutils && \
+    as -o /tmp/backup-daemon.o /tmp/backup-daemon.s && \
+    ld -o /usr/local/bin/coolify-backup-daemon /tmp/backup-daemon.o && \
+    strip /usr/local/bin/coolify-backup-daemon && \
+    chmod 0755 /usr/local/bin/coolify-backup-daemon \
+    ;fi && \
+    rm -f /tmp/backup-daemon.s /tmp/backup-daemon.o
+
 COPY --from=minio-client /usr/bin/mc /usr/bin/mc
 RUN chmod +x /usr/bin/mc
 
