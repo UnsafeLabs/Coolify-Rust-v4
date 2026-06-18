@@ -9,6 +9,7 @@ use App\Models\Application;
 use App\Models\ApplicationDeploymentQueue;
 use App\Models\PrivateKey;
 use App\Models\Server;
+use App\Services\Wire\CoolifyAgentClient;
 use Carbon\Carbon;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Collection;
@@ -110,6 +111,10 @@ function instant_remote_process_with_timeout(Collection|array $command, Server $
     }
     $command_string = implode("\n", $command);
 
+    if (CoolifyAgentClient::shouldHandle($server)) {
+        return coolify_agent_remote_process($server, $command_string, 30);
+    }
+
     return SshRetryHandler::retry(
         function () use ($server, $command_string) {
             $sshCommand = SshMultiplexingHelper::generateSshCommand($server, $command_string);
@@ -146,6 +151,10 @@ function instant_remote_process(Collection|array $command, Server $server, bool 
     $command_string = implode("\n", $command);
     $effectiveTimeout = $timeout ?? config('constants.ssh.command_timeout');
 
+    if (CoolifyAgentClient::shouldHandle($server)) {
+        return coolify_agent_remote_process($server, $command_string, $effectiveTimeout);
+    }
+
     return SshRetryHandler::retry(
         function () use ($server, $command_string, $effectiveTimeout, $disableMultiplexing) {
             $sshCommand = SshMultiplexingHelper::generateSshCommand($server, $command_string, $disableMultiplexing);
@@ -170,6 +179,24 @@ function instant_remote_process(Collection|array $command, Server $server, bool 
         ],
         $throwError
     );
+}
+
+/**
+ * Run a command over the Coolify Wire Protocol agent transport, normalising the
+ * result to match the SSH command helpers: trimmed UTF-8 output, or null when
+ * empty, raising the shared error handling on a non-zero exit code.
+ */
+function coolify_agent_remote_process(Server $server, string $command_string, int $timeout): ?string
+{
+    $result = CoolifyAgentClient::execute($server, $command_string, $timeout);
+
+    if ($result->exitCode !== 0) {
+        excludeCertainErrors($result->stderr, $result->exitCode);
+    }
+
+    $output = trim($result->stdout);
+
+    return $output === '' ? null : sanitize_utf8_text($output);
 }
 
 function excludeCertainErrors(string $errorOutput, ?int $exitCode = null)

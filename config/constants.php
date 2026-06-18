@@ -78,6 +78,17 @@ return [
         'retry_multiplier' => env('SSH_RETRY_MULTIPLIER', 2),
     ],
 
+    'agent' => [
+        // Coolify Wire Protocol (CWP) transport. When enabled, command execution
+        // on a server can flow over the agent daemon instead of spawning ssh.
+        // Disabled by default so the SSH transport stays the default everywhere.
+        'enabled' => env('COOLIFY_AGENT_ENABLED', false),
+        'protocol_version' => 1,
+        'port' => env('COOLIFY_AGENT_PORT', 9000),
+        'token' => env('COOLIFY_AGENT_TOKEN'),
+        'connection_timeout' => env('COOLIFY_AGENT_CONNECTION_TIMEOUT', 10),
+    ],
+
     'invitation' => [
         'link' => [
             'base_url' => '/invitations/',
