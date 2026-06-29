@@ -97,21 +97,53 @@ export function normalizeHostForAuthorization(host) {
     return normalizedHost.toLowerCase();
 }
 
+// ssh(1) single-letter options that consume the following argument as their value.
+// The value of such an option (e.g. `-o ProxyJump=user@jump`, `-i key@path`) must never
+// be mistaken for the connection destination when authorizing a target host.
+const SSH_VALUE_OPTION_FLAGS = new Set([
+    '-B', '-b', '-c', '-D', '-E', '-e', '-F', '-I', '-i', '-J', '-L', '-l',
+    '-m', '-O', '-o', '-p', '-Q', '-R', '-S', '-W', '-w',
+]);
+
 export function extractTargetHost(sshArgs) {
-    const userAtHost = sshArgs.find(arg => {
-        if (arg.includes('storage/app/ssh/keys/')) {
-            return false;
-        }
-
-        return /^[^@]+@[^@]+$/.test(arg);
-    });
-
-    if (!userAtHost) {
-        return null;
+    if (!Array.isArray(sshArgs)) {
+        throw new TypeError('extractTargetHost expects an array of ssh arguments');
     }
 
-    const atIndex = userAtHost.indexOf('@');
-    return normalizeHostForAuthorization(userAtHost.slice(atIndex + 1));
+    // The real ssh destination is the first positional `user@host` argument: not an
+    // option flag, not the value consumed by a preceding value-taking flag, and not an
+    // option assignment (`key=value`) or identity-file path. Scanning for the first
+    // `user@host` token anywhere is unsafe — a crafted command can smuggle an authorized
+    // host into an option value (`-o ProxyJump=user@authorized`) while connecting elsewhere.
+    let skipNextValue = false;
+
+    for (const arg of sshArgs) {
+        if (skipNextValue) {
+            skipNextValue = false;
+            continue;
+        }
+
+        if (typeof arg !== 'string' || arg.length === 0) {
+            continue;
+        }
+
+        if (arg.startsWith('-')) {
+            if (SSH_VALUE_OPTION_FLAGS.has(arg)) {
+                skipNextValue = true;
+            }
+            continue;
+        }
+
+        if (arg.includes('=') || arg.includes('storage/app/ssh/keys/')) {
+            continue;
+        }
+
+        if (/^[^@]+@[^@]+$/.test(arg)) {
+            return normalizeHostForAuthorization(arg.slice(arg.indexOf('@') + 1));
+        }
+    }
+
+    return null;
 }
 
 export function isAuthorizedTargetHost(targetHost, authorizedHosts = []) {

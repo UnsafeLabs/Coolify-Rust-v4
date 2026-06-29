@@ -45,3 +45,39 @@ test('normalizeHostForAuthorization unwraps bracketed IPv6 hosts', () => {
 test('isAuthorizedTargetHost rejects hosts that are not in the allowlist', () => {
     assert.equal(isAuthorizedTargetHost("'10.0.0.9'", ['10.0.0.5']), false);
 });
+
+test('extractTargetHost ignores an authorized host smuggled into a ProxyJump option value', () => {
+    const sshArgs = extractSshArgs(
+        "timeout 3600 ssh -o ProxyJump='root@10.0.0.5' -o StrictHostKeyChecking=no 'root'@'192.168.0.99' 'bash -se' << \\\\$abc\necho hi\nabc"
+    );
+
+    // The real connection target is the positional host, not the option value.
+    assert.equal(extractTargetHost(sshArgs), '192.168.0.99');
+    // Authorizing the smuggled ProxyJump host would bypass the allowlist.
+    assert.equal(isAuthorizedTargetHost(extractTargetHost(sshArgs), ['10.0.0.5']), false);
+});
+
+test('extractTargetHost ignores ProxyJump passed via the -J value flag', () => {
+    const sshArgs = extractSshArgs(
+        "timeout 3600 ssh -J 'root@10.0.0.5' -o StrictHostKeyChecking=no 'root'@'192.168.0.99' 'bash -se' << \\\\$abc\necho hi\nabc"
+    );
+
+    assert.equal(extractTargetHost(sshArgs), '192.168.0.99');
+});
+
+test('extractTargetHost still resolves the destination after a port and identity file', () => {
+    const sshArgs = extractSshArgs(
+        "timeout 3600 ssh -p '22' -i storage/app/ssh/keys/id@host -o StrictHostKeyChecking=no 'root'@'10.0.0.5' 'bash -se' << \\\\$abc\necho hi\nabc"
+    );
+
+    assert.equal(extractTargetHost(sshArgs), '10.0.0.5');
+});
+
+test('extractTargetHost returns null when no positional host is present', () => {
+    assert.equal(extractTargetHost(['-o', 'StrictHostKeyChecking=no']), null);
+    assert.equal(extractTargetHost([]), null);
+});
+
+test('extractTargetHost throws a TypeError on non-array input', () => {
+    assert.throws(() => extractTargetHost('root@10.0.0.5'), TypeError);
+});
